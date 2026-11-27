@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "BCT Notes PDF Downloader",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "Adds a Download PDF button to bctnotes.com note pages so you can save notes as PDFs.",
   "permissions": ["downloads", "storage", "webRequest", "activeTab", "tabs"],
   "host_permissions": [
     "https://bctnotes.com/*",
+    "https://www.bctnotes.com/*",
     "https://*.r2.cloudflarestorage.com/*"
   ],
   "background": {
@@ -14,7 +15,7 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://bctnotes.com/*"],
+      "matches": ["https://bctnotes.com/*", "https://www.bctnotes.com/*"],
       "js": ["content.js"],
       "run_at": "document_idle"
     }

@@ -87,6 +87,37 @@
     return resp.blob();
   }
 
+  // The viewer now loads the PDF in Range chunks (HTTP 206). If a plain full
+  // GET is rejected, download it ourselves in 2 MB Range chunks.
+  async function fetchChunked(info) {
+    const headers = {};
+    if (info.clientHeader) headers["x-bct-client"] = info.clientHeader;
+    const CHUNK = 2 * 1024 * 1024;
+    const parts = [];
+    let start = 0;
+    let total = Infinity;
+    while (start < total) {
+      const end = start + CHUNK - 1;
+      const resp = await fetch(info.url, {
+        method: "GET",
+        headers: Object.assign({}, headers, { Range: "bytes=" + start + "-" + end }),
+        credentials: "omit",
+        mode: "cors",
+        cache: "no-store",
+      });
+      if (!resp.ok) throw new Error("HTTP " + resp.status + " " + resp.statusText);
+      const buf = await resp.arrayBuffer();
+      parts.push(buf);
+      if (resp.status === 200) break; // server ignored Range; got everything
+      const m = /\/(\d+)\s*$/.exec(resp.headers.get("Content-Range") || "");
+      if (!m) break;
+      total = parseInt(m[1], 10);
+      start += buf.byteLength;
+      if (!buf.byteLength) break;
+    }
+    return new Blob(parts, { type: "application/pdf" });
+  }
+
   // Distinguish a bare network failure (no HTTP status) from a real HTTP error.
   // Firefox surfaces expired/colliding requests as "NetworkError ..." with no
   // status; those are worth retrying. A real "HTTP 403" is not.
@@ -109,7 +140,12 @@
       const fresh = await askBackgroundForInfo();
       const useInfo = fresh && fresh.url ? fresh : info;
       try {
-        blob = await fetchOnce(useInfo);
+        try {
+          blob = await fetchOnce(useInfo);
+        } catch (e1) {
+          if (isTransient(e1)) throw e1;
+          blob = await fetchChunked(useInfo);
+        }
         info = useInfo;
       } catch (e) {
         lastErr = e;
